@@ -2,6 +2,7 @@ import fs from 'fs/promises';
 import command from 'node:child_process';
 import util from 'node:util';
 import { Router } from 'chuchi';
+import { fill } from './fill.js';
 
 const exec = util.promisify(command.exec);
 
@@ -32,20 +33,16 @@ async function main() {
 	const router = new Router();
 	server.routes.register(router);
 
-	// every page with a fixed uri gets its own index.html
-	for (const route of router.routes) {
-		const uri = route.uri;
-		if (typeof uri !== 'string')
-			throw new Error("only string uri's are supported");
-
+	async function renderTo(uri, expectedStatus, path) {
 		const { status, fields } = await server.render(
 			{ method: 'GET', uri, headers: { host: HOST } },
 			{ ssrManifest },
 		);
-		if (status !== 200)
-			throw new Error(`expected status 200 for ${uri}, got ${status}`);
+		if (status !== expectedStatus)
+			throw new Error(
+				`expected status ${expectedStatus} for ${uri}, got ${status}`,
+			);
 
-		const path = 'dist' + uri.replace(/\/$/, '') + '/index.html';
 		await fs.mkdir(path.slice(0, path.lastIndexOf('/')), {
 			recursive: true,
 		});
@@ -53,17 +50,23 @@ async function main() {
 		console.log('create file', path);
 	}
 
+	// every page with a fixed uri gets its own index.html
+	for (const route of router.routes) {
+		const uri = route.uri;
+		if (typeof uri !== 'string')
+			throw new Error("only string uri's are supported");
+
+		const path = 'dist' + uri.replace(/\/$/, '') + '/index.html';
+		await renderTo(uri, 200, path);
+	}
+
+	// nginx answers missing files with 404.html
+	await renderTo('/404', 404, 'dist/404.html');
+
 	await fs.rm('dist-client', { force: true, recursive: true });
 	await fs.rm('dist-server', { force: true, recursive: true });
 
 	console.log('ready in dist');
-}
-
-function fill(html, fields) {
-	for (const field in fields) {
-		html = html.replace(`<!--ssr-${field}-->`, fields[field]);
-	}
-	return html;
 }
 
 main();

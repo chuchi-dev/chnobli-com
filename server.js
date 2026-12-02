@@ -1,6 +1,7 @@
 import fs from 'fs';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
+import { fill } from './fill.js';
 
 async function createServer() {
 	const app = express();
@@ -29,10 +30,7 @@ async function createServer() {
 				headers: req.headers,
 			});
 
-			let html = template;
-			for (const field in fields) {
-				html = html.replace(`<!--ssr-${field}-->`, fields[field]);
-			}
+			const html = fill(template, fields);
 
 			// 6. Send the rendered HTML back.
 			res.status(status).set({ 'Content-Type': 'text/html' }).end(html);
